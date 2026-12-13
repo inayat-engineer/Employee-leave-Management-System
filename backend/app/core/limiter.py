@@ -34,6 +34,11 @@ def get_real_client_ip(request: Request) -> str:
     """
     peer = request.client.host if request.client else "unknown"
     forwarded_for = request.headers.get("x-forwarded-for")
+    if settings.BEHIND_VERCEL:
+        # Vercel's edge replaces any client-sent X-Forwarded-For with the
+        # address it saw, so here the left-most entry is the real client.
+        real = request.headers.get("x-real-ip") or (forwarded_for or "").split(",")[0].strip()
+        return real or peer
     if forwarded_for and _is_trusted_proxy(peer):
         # Take the right-most entry: the one appended by our own proxy.
         return forwarded_for.split(",")[-1].strip() or peer

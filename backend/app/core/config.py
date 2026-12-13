@@ -1,3 +1,6 @@
+import os
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,6 +72,30 @@ class Settings(BaseSettings):
     # Trust any peer in private (RFC1918) ranges as a proxy. Safe in the
     # Docker deployment, where only nginx can reach the backend.
     TRUST_PRIVATE_PROXIES: bool = True
+
+    # Set automatically on Vercel. Its edge overwrites X-Forwarded-For with
+    # the real client IP, so the header can be trusted there.
+    BEHIND_VERCEL: bool = os.environ.get("VERCEL") == "1"
+
+    # --- Public demo deployment ------------------------------------------
+    # Blocks actions that would let one visitor lock others out of the
+    # shared demo accounts (password/email changes, deleting people,
+    # "sign out everywhere") or send real email, and enables the nightly
+    # reset endpoint. Never enable on a real deployment.
+    DEMO_MODE: bool = False
+    # Shared secret the scheduler sends as "Authorization: Bearer <secret>"
+    # to /demo/reset. Vercel Cron sends CRON_SECRET this way automatically.
+    CRON_SECRET: str | None = None
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _use_psycopg_for_postgres(cls, value: str) -> str:
+        # Hosted Postgres (Neon, Vercel) hands out postgres:// URLs; SQLAlchemy
+        # needs the driver named explicitly.
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix):]
+        return value
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

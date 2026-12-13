@@ -316,6 +316,29 @@ DEMO_SEED=1 python -m scripts.seed_demo
 
 ---
 
+## ☁️ Public demo on Vercel
+
+The public demo runs the same code on Vercel with Neon Postgres. `vercel.json`
+uses Vercel Services (Beta): `frontend/` serves the Vite build, and `/api/*`
+goes to the FastAPI app through `backend/vercel_app.py`.
+
+The demo deployment sets `DEMO_MODE=True`, which:
+
+- turns off actions that would let one visitor lock others out of the shared
+  sample accounts (password/email changes, editing, deleting or inviting
+  employees, "sign out everywhere") and every flow that sends email;
+- adds `GET /api/demo/reset`, which Vercel Cron calls nightly (00:00 UTC) with
+  `CRON_SECRET` to wipe and reseed the sample data.
+
+The login page shows one-click demo accounts when built with `VITE_DEMO_MODE=true`.
+
+Schema changes are not applied on deploy. After adding a migration, run
+`alembic upgrade head` against the Neon `DATABASE_URL_UNPOOLED`.
+
+Never enable `DEMO_MODE` on a real deployment.
+
+---
+
 ## 🧪 Testing
 
 ```bash

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { motion } from 'framer-motion';
-import { CalendarCheck2, Eye, EyeOff, Fingerprint, Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { CalendarCheck2, Eye, EyeOff, Fingerprint, Lock, LogIn, ShieldCheck, Sparkles, UserRound, UsersRound } from 'lucide-react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { StaticOrb } from '@/components/three/StaticOrb';
 
@@ -14,6 +14,14 @@ import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
+
+const IS_DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
+
+// Public sample accounts that exist only in the demo deployment's seeded data.
+const DEMO_ACCOUNTS = [
+  { role: 'HR Manager', email: 'hr@leaveops.dev', password: 'LeaveOpsDemo2026' },
+  { role: 'Employee', email: 'bilal@leaveops.dev', password: 'Employee2026' },
+] as const;
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -54,6 +62,7 @@ export function LoginPage() {
     handleSubmit,
     formState: { errors, isSubmitting },
     setError,
+    setValue,
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -62,6 +71,12 @@ export function LoginPage() {
       rememberMe: true,
     },
   });
+
+  function signInAsDemo(account: (typeof DEMO_ACCOUNTS)[number]) {
+    setValue('email', account.email, { shouldValidate: true });
+    setValue('password', account.password, { shouldValidate: true });
+    void handleSubmit(onSubmit)();
+  }
 
   async function onSubmit(values: LoginFormValues) {
     setSubmitError(null);
@@ -233,6 +248,34 @@ export function LoginPage() {
             {isSubmitting ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>
+
+        {IS_DEMO ? (
+          <div className="mt-6 rounded-2xl border border-accent/30 bg-accent/5 p-4">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-accent">
+              <Sparkles size={14} /> Public demo
+            </p>
+            <p className="mt-2 text-sm leading-6 text-text-muted">
+              Try it with sample data. Everything resets every night.
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {DEMO_ACCOUNTS.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => signInAsDemo(account)}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-surface-soft px-3 py-2.5 text-left transition hover:border-accent/60 disabled:opacity-60"
+                >
+                  {account.role === 'HR Manager' ? <UsersRound size={18} className="text-accent" /> : <UserRound size={18} className="text-accent" />}
+                  <span>
+                    <span className="block text-sm font-semibold text-text">Sign in as {account.role}</span>
+                    <span className="block text-xs text-text-muted">{account.email}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
             </Card>
             <p className="mt-6 text-center text-xs text-text-muted">
               Accounts are invite-only. Ask HR for an activation link.
