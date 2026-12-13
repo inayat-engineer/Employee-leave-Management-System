@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from app.api.v1.attendance import router as attendance_router
+from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.employees import router as employees_router
@@ -12,6 +14,7 @@ from app.api.v1.notifications import router as notifications_router
 from app.core.bootstrap import bootstrap_superuser
 from app.core.config import settings
 from app.core.limiter import limiter
+from app.core.security_middleware import SecurityMiddleware
 
 
 app = FastAPI(
@@ -25,6 +28,7 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(SecurityMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,6 +48,13 @@ app.include_router(leaves_router)
 app.include_router(holidays_router)
 app.include_router(dashboard_router)
 app.include_router(notifications_router)
+app.include_router(attendance_router)
+app.include_router(audit_router)
+
+
+@app.get("/health", tags=["Health"])
+def health() -> dict:
+    return {"status": "ok"}
 
 
 @app.on_event("startup")

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { strongPassword } from '@/utils/password';
 import { Briefcase, CalendarDays, Lock, Mail, Phone, ShieldCheck, User as UserIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
@@ -43,7 +44,7 @@ type EmailFormValues = z.infer<typeof emailSchema>;
 const passwordSchema = z
   .object({
     current_password: z.string().min(1, 'Enter your current password'),
-    new_password: z.string().min(8, 'Password must be at least 8 characters'),
+    new_password: strongPassword,
     confirm_password: z.string().min(8, 'Please confirm your new password'),
   })
   .refine((data) => data.new_password === data.confirm_password, {

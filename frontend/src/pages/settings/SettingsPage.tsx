@@ -1,9 +1,33 @@
-import { Bell, CheckCircle2, Clock, Moon, Palette, Sun } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Bell, CheckCircle2, Clock, MonitorSmartphone, Moon, Palette, ShieldCheck, Sun } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/services/api';
 
 export function SettingsPage() {
   const { theme, toggleTheme } = useTheme();
+  const { refreshUser } = useAuth();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOutEverywhere() {
+    if (!window.confirm('Sign out of LeaveOps on every device, including this one?')) return;
+    setSigningOut(true);
+    try {
+      await api.post('/auth/logout-all');
+      toast.success('Signed out of all devices');
+      await refreshUser();
+      navigate('/login', { replace: true });
+    } catch {
+      toast.error('Could not sign out of other devices.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -97,6 +121,27 @@ export function SettingsPage() {
               )}
             </div>
           ))}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-center gap-3">
+          <ShieldCheck size={18} className="text-accent" />
+          <h3 className="text-lg font-semibold text-text">Security</h3>
+        </div>
+        <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-border bg-surface-soft/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <MonitorSmartphone size={20} className="text-accent" />
+            <div>
+              <p className="text-sm font-medium text-text">Sign out of all devices</p>
+              <p className="text-xs text-text-muted">
+                Ends every active session immediately. Use this after logging in on a shared or lost device.
+              </p>
+            </div>
+          </div>
+          <Button variant="danger" disabled={signingOut} onClick={() => void signOutEverywhere()}>
+            {signingOut ? 'Signing out…' : 'Sign out everywhere'}
+          </Button>
         </div>
       </Card>
     </div>

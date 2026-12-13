@@ -102,11 +102,15 @@ export function LeaveRequestsPage() {
     return leaves.filter((leave) => leave.status === statusFilter);
   }, [leaves, statusFilter]);
 
-  async function handleApprove(leaveId: number) {
+  const [decisionNote, setDecisionNote] = useState('');
+
+  async function handleApprove(leaveId: number, note?: string) {
     setProcessingId(leaveId);
     try {
-      const updated = await approveLeave(leaveId);
+      const updated = await approveLeave(leaveId, note);
       setLeaves((current) => current.map((leave) => (leave.id === leaveId ? updated : leave)));
+      setSelectedLeave((current) => (current && current.id === leaveId ? updated : current));
+      setDecisionNote('');
       toast.success('Leave approved');
     } catch {
       toast.error('Unable to approve this leave request');
@@ -115,11 +119,13 @@ export function LeaveRequestsPage() {
     }
   }
 
-  async function handleReject(leaveId: number) {
+  async function handleReject(leaveId: number, note?: string) {
     setProcessingId(leaveId);
     try {
-      const updated = await rejectLeave(leaveId);
+      const updated = await rejectLeave(leaveId, note);
       setLeaves((current) => current.map((leave) => (leave.id === leaveId ? updated : leave)));
+      setSelectedLeave((current) => (current && current.id === leaveId ? updated : current));
+      setDecisionNote('');
       toast.success('Leave rejected');
     } catch {
       toast.error('Unable to reject this leave request');
@@ -272,11 +278,11 @@ export function LeaveRequestsPage() {
 
       {selectedLeave ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
           onClick={() => setSelectedLeave(null)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl"
+            className="glass gradient-border relative w-full max-w-lg rounded-3xl border border-border/40 p-6 shadow-deep"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center gap-2 text-accent">
@@ -289,11 +295,46 @@ export function LeaveRequestsPage() {
             <p className="mt-1 text-sm text-accent">{LEAVE_TYPE_LABELS[selectedLeave.leave_type]}</p>
             <p className="mt-1 text-sm text-text-muted">
               {formatDate(selectedLeave.start_date)} → {formatDate(selectedLeave.end_date)} (
-              {calculateDuration(selectedLeave.start_date, selectedLeave.end_date)} days)
+              {selectedLeave.days ?? calculateDuration(selectedLeave.start_date, selectedLeave.end_date)} working day
+              {(selectedLeave.days ?? 2) === 1 ? '' : 's'})
             </p>
             <div className="mt-4 rounded-xl border border-border bg-surface-soft/60 p-4 text-sm text-text">
               {selectedLeave.reason}
             </div>
+            {selectedLeave.decision_note ? (
+              <div className="mt-3 rounded-xl border border-accent/30 bg-accent/10 p-4 text-sm text-text">
+                <p className="eyebrow mb-1">HR note</p>
+                {selectedLeave.decision_note}
+              </div>
+            ) : null}
+            {selectedLeave.status === 'pending' ? (
+              <div className="mt-4 space-y-3">
+                <textarea
+                  className="input-field min-h-[80px]"
+                  maxLength={255}
+                  placeholder="Optional note to the employee (visible on their history)"
+                  value={decisionNote}
+                  onChange={(event) => setDecisionNote(event.target.value)}
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Button
+                    variant="success"
+                    disabled={processingId === selectedLeave.id}
+                    onClick={() => void handleApprove(selectedLeave.id, decisionNote.trim() || undefined)}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={processingId === selectedLeave.id}
+                    onClick={() => void handleReject(selectedLeave.id, decisionNote.trim() || undefined)}
+                  >
+                    Reject
+                  </Button>
+                </div>
+                <p className="text-xs text-text-muted">Decisions are final and recorded in the audit log.</p>
+              </div>
+            ) : null}
             <div className="mt-4 flex items-center justify-between">
               <StatusBadge status={selectedLeave.status} />
               <Button type="button" variant="secondary" onClick={() => setSelectedLeave(null)}>

@@ -15,5 +15,14 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    // Dev only: proxy /api to the local backend so the auth cookie is
+    // same-origin, exactly like the nginx setup in production.
+    proxy: {
+      '/api': {
+        target: process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:8000',
+        changeOrigin: false,
+        rewrite: (p) => p.replace(/^\/api/, ''),
+      },
+    },
   },
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, ShieldCheck, Loader2, AlertTriangle } from 'lucide-react';
 import { z } from 'zod';
+import { strongPassword } from '@/utils/password';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ import { api } from '@/services/api';
 
 const activateSchema = z
   .object({
-    password: z.string().min(8, 'Password must be at least 8 characters'),
+    password: strongPassword,
     confirmPassword: z.string().min(8, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.confirmPassword, {

@@ -1,32 +1,43 @@
+import ipaddress
+
 from slowapi import Limiter
 from starlette.requests import Request
+
+from app.core.config import settings
+
+_TRUSTED_PROXIES = {ip.strip() for ip in settings.TRUSTED_PROXIES.split(",") if ip.strip()}
+
+
+def _is_trusted_proxy(peer: str) -> bool:
+    if peer in _TRUSTED_PROXIES:
+        return True
+    if settings.TRUST_PRIVATE_PROXIES:
+        try:
+            return ipaddress.ip_address(peer).is_private
+        except ValueError:
+            return False
+    return False
 
 
 def get_real_client_ip(request: Request) -> str:
     """
-    In this deployment, only Nginx ever talks to the backend directly —
-    `request.client.host` is always the Nginx container's address, never
-    the actual visitor. That would put every real user into the SAME
-    rate-limit bucket (one person's failed logins could lock out everyone).
+    Returns the client IP used for rate limiting and audit logs.
 
-    Nginx sets X-Forwarded-For to $remote_addr (see nginx.conf) — it
-    OVERWRITES the header rather than appending to it, so any value a
-    client tries to send for X-Forwarded-For is discarded before it ever
-    reaches this code. That's what makes it safe to trust here: this value
-    is only ever the IP nginx itself observed, never attacker-controlled.
+    X-Forwarded-For is only trusted when the request's direct peer is a
+    known proxy (nginx on the Docker network). Previously the header was
+    trusted from anyone, so a client reaching the backend directly (port
+    8000 was published in docker-compose) could send a fresh fake
+    X-Forwarded-For on every request and never hit a rate limit.
 
-    Do NOT change this to trust a client-appended value (e.g. nginx's
-    $proxy_add_x_forwarded_for) — that would let a client spoof this
-    header and get a fresh rate-limit bucket on every request.
-
-    Falls back to request.client.host for local dev without Nginx in front.
-    If a real upstream proxy/load balancer is ever placed in front of
-    nginx, this trust boundary must be re-verified.
+    Nginx overwrites X-Forwarded-For with $remote_addr (see nginx.conf),
+    so the value that reaches us through nginx is one nginx itself saw.
     """
+    peer = request.client.host if request.client else "unknown"
     forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        return forwarded_for.strip()
-    return request.client.host if request.client else "unknown"
+    if forwarded_for and _is_trusted_proxy(peer):
+        # Take the right-most entry: the one appended by our own proxy.
+        return forwarded_for.split(",")[-1].strip() or peer
+    return peer
 
 
 limiter = Limiter(key_func=get_real_client_ip)

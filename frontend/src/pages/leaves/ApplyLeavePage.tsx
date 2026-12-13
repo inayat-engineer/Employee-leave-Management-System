@@ -51,7 +51,8 @@ function calculateDays(start: string, end: string) {
 
 // Groups the dropdown into logical sections for a cleaner UX
 const leaveTypeGroups: { label: string; types: LeaveType[] }[] = [
-  { label: 'Standard leave', types: ['casual', 'sick', 'annual'] },
+  { label: 'Standard leave (deducted from balance)', types: ['casual', 'sick', 'annual'] },
+  { label: 'Special leave (HR review)', types: ['wedding', 'family_emergency', 'personal', 'other'] },
 ];
 
 export function ApplyLeavePage() {

@@ -1,7 +1,10 @@
+from datetime import date, datetime, timedelta
+
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.crud.users import get_or_create_leave_balance
-from app.models.models import Leave, LeaveBalance, LeaveStatus, LeaveType
+from app.models.models import Holiday, Leave, LeaveBalance, LeaveStatus, LeaveType
 
 
 class InsufficientLeaveBalanceError(Exception):
@@ -29,9 +32,43 @@ LEAVE_TYPE_BALANCE_FIELDS = {
 }
 
 
-def calculate_leave_duration(leave: Leave) -> int:
-    """Inclusive day count: Mon-Mon = 1 day, Mon-Tue = 2 days."""
-    return (leave.end_date - leave.start_date).days + 1
+def weekend_days() -> set[int]:
+    return {int(d) for d in settings.WEEKEND_DAYS.split(",") if d.strip().isdigit()}
+
+
+def count_working_days(db: Session, start_date: date, end_date: date) -> int:
+    """
+    Inclusive count of working days in the range: weekends and public
+    holidays are not deducted from an employee's balance. A Fri-Mon leave
+    costs 2 days, not 4.
+    """
+    if end_date < start_date:
+        return 0
+    off = weekend_days()
+    holidays = {
+        h.date
+        for h in db.query(Holiday.date).filter(Holiday.date >= start_date, Holiday.date <= end_date).all()
+    }
+    days = 0
+    current = start_date
+    while current <= end_date:
+        if current.weekday() not in off and current not in holidays:
+            days += 1
+        current += timedelta(days=1)
+    return days
+
+
+def calculate_leave_duration(db: Session, leave: Leave) -> int:
+    return count_working_days(db, leave.start_date, leave.end_date)
+
+
+def remaining_balance(db: Session, user_id: int, leave_type: LeaveType) -> int | None:
+    """Remaining days for a capped leave type, or None if the type has no cap."""
+    fields = LEAVE_TYPE_BALANCE_FIELDS.get(leave_type)
+    if fields is None:
+        return None
+    balance = get_or_create_leave_balance(db, user_id)
+    return getattr(balance, fields[0]) - getattr(balance, fields[1])
 
 
 def get_leave(db: Session, leave_id: int) -> Leave | None:
@@ -100,7 +137,7 @@ def create_leave(db: Session, leave: Leave) -> Leave:
     return leave
 
 
-def approve_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
+def approve_leave(db: Session, leave: Leave, approver_id: int, note: str | None = None) -> Leave:
     # Re-fetch the leave row WITH a lock before trusting its status. Without
     # this, two concurrent approve calls (double-click, two HR tabs, two HR
     # accounts) can both pass the `status == pending` check below using a
@@ -116,6 +153,7 @@ def approve_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
             f"Cannot approve a leave request that is already {locked_leave.status.value}."
         )
 
+    duration = calculate_leave_duration(db, locked_leave)
     balance_fields = LEAVE_TYPE_BALANCE_FIELDS.get(locked_leave.leave_type)
     if balance_fields is not None:
         total_field, used_field = balance_fields
@@ -132,7 +170,6 @@ def approve_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
         if balance is None:
             balance = get_or_create_leave_balance(db, locked_leave.employee_id)
 
-        duration = calculate_leave_duration(locked_leave)
         remaining = getattr(balance, total_field) - getattr(balance, used_field)
 
         if duration > remaining:
@@ -146,12 +183,15 @@ def approve_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
 
     locked_leave.status = LeaveStatus.approved
     locked_leave.approver_id = approver_id
+    locked_leave.days = duration
+    locked_leave.decision_note = note
+    locked_leave.decided_at = datetime.utcnow()
     db.commit()
     db.refresh(locked_leave)
     return locked_leave
 
 
-def reject_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
+def reject_leave(db: Session, leave: Leave, approver_id: int, note: str | None = None) -> Leave:
     # Same reasoning as approve_leave: lock before checking status so a
     # concurrent approve/reject on the same leave can't both go through.
     locked_leave = (
@@ -165,6 +205,8 @@ def reject_leave(db: Session, leave: Leave, approver_id: int) -> Leave:
 
     locked_leave.status = LeaveStatus.rejected
     locked_leave.approver_id = approver_id
+    locked_leave.decision_note = note
+    locked_leave.decided_at = datetime.utcnow()
     db.commit()
     db.refresh(locked_leave)
     return locked_leave

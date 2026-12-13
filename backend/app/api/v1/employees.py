@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from datetime import datetime, timedelta
 
+from app.core.audit import record_audit
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_superuser
@@ -16,6 +17,7 @@ from app.core.security import (
     generate_invite_token,
     get_password_hash,
     hash_token,
+    password_policy_error,
     verify_password,
 )
 from app.crud.leaves import user_has_any_leaves
@@ -108,7 +110,7 @@ def invite_employee(
     invite_in: EmployeeInvite,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _: User = Depends(require_superuser),
+    current_user: User = Depends(require_superuser),
 ):
     existing_user = db.query(User).filter(User.email == invite_in.email).first()
     if existing_user is not None:
@@ -129,6 +131,9 @@ def invite_employee(
     )
     created = create_user(db, new_user)
 
+    get_or_create_leave_balance(db, created.id)
+    record_audit(db, "employee_invited", actor=current_user, request=request, target_type="user", target_id=created.id, detail=created.email)
+
     activation_link = f"{settings.FRONTEND_URL}/activate/{token}"
     background_tasks.add_task(
         send_invite_email, to_email=created.email, full_name=created.full_name, activation_link=activation_link
@@ -147,6 +152,10 @@ def create_employee(
     if existing_user is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
+    policy_error = password_policy_error(user_in.password)
+    if policy_error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=policy_error)
+
     new_user_data = user_in.model_dump(exclude={"password"}, exclude_unset=True)
     new_user_data["hashed_password"] = get_password_hash(user_in.password)
     new_user = User(**new_user_data)
@@ -155,6 +164,7 @@ def create_employee(
 
 @router.put("/{user_id}", response_model=UserResponse)
 def update_employee(
+    request: Request,
     user_id: int,
     user_in: UserUpdate,
     response: Response,
@@ -181,7 +191,16 @@ def update_employee(
                 detail=f"Not permitted to update: {', '.join(sorted(disallowed))}",
             )
 
+    if is_self and updates.get("is_active") is False:
+        # HR deactivating their own account would lock them out with no
+        # way back in if they are the only superuser.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot deactivate your own account.")
+
     changing_password = "password" in updates
+    if changing_password:
+        policy_error = password_policy_error(updates["password"] or "")
+        if policy_error:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=policy_error)
     changing_own_email = is_self and "email" in updates
 
     # Step-up re-auth: a valid session alone must never be enough to change
@@ -232,7 +251,26 @@ def update_employee(
                 expire_hours=settings.EMAIL_CHANGE_TOKEN_EXPIRE_HOURS,
             )
 
+    was_active = target_user.is_active
     updated = update_user(db, target_user, **updates)
+
+    if "is_active" in updates and updates["is_active"] != was_active:
+        if updates["is_active"] is False:
+            # Kill any live session the deactivated employee still holds.
+            updated.token_version += 1
+            db.commit()
+        record_audit(
+            db,
+            "employee_deactivated" if not updates["is_active"] else "employee_reactivated",
+            actor=current_user, request=request, target_type="user", target_id=updated.id,
+        )
+    if changing_password:
+        record_audit(db, "password_changed", actor=current_user, request=request, target_type="user", target_id=updated.id)
+    if not is_self:
+        changed = sorted(k for k in updates if k not in {"hashed_password", "token_version"})
+        if changed:
+            record_audit(db, "employee_updated", actor=current_user, request=request, target_type="user",
+                         target_id=updated.id, detail=", ".join(changed))
 
     if reissue_cookie_version is not None and is_self:
         # The current request's own cookie would otherwise be invalidated
@@ -282,6 +320,7 @@ def verify_email_change(token: str, response: Response, db: Session = Depends(ge
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_employee(
+    request: Request,
     user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_superuser),
@@ -313,7 +352,10 @@ def delete_employee(
             ),
         )
 
+    deleted_email = target_user.email
+    deleted_id = target_user.id
     delete_user(db, target_user)
+    record_audit(db, "employee_deleted", actor=current_user, request=request, target_type="user", target_id=deleted_id, detail=deleted_email)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

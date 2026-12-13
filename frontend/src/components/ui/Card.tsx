@@ -1,18 +1,36 @@
 import { HTMLAttributes } from 'react';
 import { twMerge } from 'tailwind-merge';
+import { useTilt } from '@/hooks/useTilt';
 
-type CardProps = HTMLAttributes<HTMLDivElement>;
+type CardProps = HTMLAttributes<HTMLDivElement> & {
+  /** Mouse-follow 3D tilt with a light sheen. Use on small cards. */
+  tilt?: boolean;
+};
 
-export function Card({ className, ...props }: CardProps) {
+const base =
+  'glass gradient-border relative rounded-3xl border border-border/40 p-6 shadow-deep transition-colors duration-300';
+
+export function Card({ className, tilt = false, children, ...props }: CardProps) {
+  const tiltHandlers = useTilt<HTMLDivElement>(7);
+
+  if (!tilt) {
+    return (
+      <div className={twMerge(base, className)} {...props}>
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div
-      className={twMerge(
-        'rounded-2xl border border-border bg-surface/95 p-6 backdrop-blur-sm',
-        'shadow-[0_20px_45px_-30px_rgba(15,23,42,0.18)]',
-        'dark:shadow-[0_24px_80px_-40px_rgba(0,0,0,0.7)]',
-        className,
-      )}
+      ref={tiltHandlers.ref}
+      onPointerMove={tiltHandlers.onPointerMove}
+      onPointerLeave={tiltHandlers.onPointerLeave}
+      className={twMerge(base, 'tilt', className)}
       {...props}
-    />
+    >
+      <span className="tilt-shine" aria-hidden />
+      {children}
+    </div>
   );
 }

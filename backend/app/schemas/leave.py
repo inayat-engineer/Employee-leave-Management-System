@@ -32,11 +32,19 @@ class LeaveUpdate(BaseModel):
     status: LeaveStatus
 
 
+class LeaveDecision(BaseModel):
+    note: str | None = Field(default=None, max_length=255)
+
+
 class LeaveResponse(LeaveBase):
     id: int
     employee_id: int
     status: LeaveStatus
     approver_id: int | None = None
+    days: int | None = None
+    decision_note: str | None = None
+    decided_at: datetime | None = None
     created_at: datetime
+    employee_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

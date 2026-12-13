@@ -1,7 +1,26 @@
+import html
+import logging
 import smtplib
 from email.message import EmailMessage
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+def _deliver(message: EmailMessage) -> None:
+    """
+    Sends via SMTP, or, when EMAIL_CONSOLE_ONLY is on (local dev without an
+    SMTP account), logs the plain-text body so the links can be copied.
+    """
+    if settings.EMAIL_CONSOLE_ONLY:
+        body = message.get_body(preferencelist=("plain",))
+        logger.warning("EMAIL (console only) to=%s subject=%s\n%s", message["To"], message["Subject"], body.get_content() if body else "")
+        return
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
+        server.starttls()
+        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+        server.send_message(message)
 
 
 def send_invite_email(to_email: str, full_name: str, activation_link: str) -> None:
@@ -30,7 +49,7 @@ If you weren't expecting this, you can ignore this email.
         f"""\
 <html>
   <body style="font-family: sans-serif; color: #1c1917; line-height: 1.6;">
-    <p>Hi {full_name},</p>
+    <p>Hi {html.escape(full_name)},</p>
     <p>You've been added to <strong>LeaveOps</strong>, your company's leave management system.</p>
     <p>
       <a href="{activation_link}"
@@ -48,10 +67,7 @@ If you weren't expecting this, you can ignore this email.
         subtype="html",
     )
 
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-        server.starttls()
-        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-        server.send_message(message)
+    _deliver(message)
 
 def send_email_change_verification(to_email: str, full_name: str, verify_link: str, expire_hours: int) -> None:
     """Sent to the NEW address only. The old address keeps working until this is clicked."""
@@ -78,7 +94,7 @@ If you didn't request this, ignore this email and your account's email address w
         f"""\
 <html>
   <body style="font-family: sans-serif; color: #1c1917; line-height: 1.6;">
-    <p>Hi {full_name},</p>
+    <p>Hi {html.escape(full_name)},</p>
     <p>We received a request to change the email address on your <strong>LeaveOps</strong> account to this address.</p>
     <p>
       <a href="{verify_link}"
@@ -95,10 +111,7 @@ If you didn't request this, ignore this email and your account's email address w
 """,
         subtype="html",
     )
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-        server.starttls()
-        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-        server.send_message(message)
+    _deliver(message)
 
 
 def send_password_reset_email(to_email: str, full_name: str, reset_link: str) -> None:
@@ -124,7 +137,7 @@ If you didn't request this, you can safely ignore this email — your password w
         f"""\
 <html>
   <body style="font-family: sans-serif; color: #1c1917; line-height: 1.6;">
-    <p>Hi {full_name},</p>
+    <p>Hi {html.escape(full_name)},</p>
     <p>We received a request to reset your <strong>LeaveOps</strong> password.</p>
     <p>
       <a href="{reset_link}"
@@ -141,7 +154,4 @@ If you didn't request this, you can safely ignore this email — your password w
 """,
         subtype="html",
     )
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-        server.starttls()
-        server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-        server.send_message(message)
+    _deliver(message)

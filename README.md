@@ -57,9 +57,23 @@ A production-ready full-stack employee leave management system with enterprise-g
 - **Concurrency-safe** with `SELECT FOR UPDATE` row locks
 - **Immutable approvals** — audit trail preservation
 
+### ⏱️ Attendance (Phase 2)
+- **Punch in / punch out** with a live session timer
+- **Server-side timestamps only** — the client never sends a time, so punches can't be backdated
+- **Late and half-day detection** from configurable office hours and time zone
+- **One record per employee per day**, enforced by a unique DB constraint plus a row lock
+- Punch-in **blocked on approved leave days**; weekends and holidays are flagged
+- **HR Team Attendance board** — who's in, late, on leave or not checked in, a 14-day trend and the punch-in IP
+- **Personal monthly stats** — attendance rate, average day, late count
+
+### 🛡️ Audit Log (Phase 2)
+- Append-only log of sign-ins, failed sign-ins, lockouts, approvals, employee changes and punches
+- HR-only, read-only view; no edit or delete endpoint exists
+
 ### 📊 Dashboard & Analytics
 - **Role-aware dashboards** — HR sees org-wide stats
-- **Real charts** — leave-type distribution and monthly trends
+- **Real analytics endpoints** — monthly trend, leave mix and department headcount computed on the server
+- **Interactive 3D column chart** (react-three-fiber) for monthly leave volume
 - **Global search** with role-based filtering
 
 ### 🔔 Notifications
@@ -68,6 +82,9 @@ A production-ready full-stack employee leave management system with enterprise-g
 - Email notifications for invites and approvals
 
 ### 🎨 Modern UI/UX
+- **3D interface** — WebGL hero scene, attendance orb and 3D charts (lazy-loaded, paused when off-screen, static fallback without WebGL)
+- **Glassmorphism + 3D tilt cards**, animated page transitions (framer-motion)
+- Respects **prefers-reduced-motion**
 - **Dark/Light theme** support
 - **Responsive design** for all devices
 - **Skeleton loading** states
@@ -289,6 +306,16 @@ docker compose logs -f
 
 ---
 
+## 🎬 Demo data (local only)
+
+```bash
+cd backend
+# Empty, throwaway database only: the script refuses to run otherwise.
+DEMO_SEED=1 python -m scripts.seed_demo
+```
+
+---
+
 ## 🧪 Testing
 
 ```bash
@@ -310,14 +337,20 @@ npm run test
 |---|---|
 | Authentication | JWT in HttpOnly cookies |
 | Authorization | Role-based (HR/Employee) |
-| Rate Limiting | 5/min login, 10/hr invites |
+| Rate Limiting | 5/min login, 10/hr invites, 10/min punches; nginx edge limit on `/api/auth/` |
+| Brute-force lockout | Account locked 15 min after 5 failed logins |
+| User enumeration | Constant-cost login (dummy bcrypt on unknown emails) |
+| Password policy | 8–72 bytes, letter + number (bcrypt truncation guarded) |
+| Proxy trust | `X-Forwarded-For` honoured only from trusted proxies |
 | SQL Injection | Parameterized queries |
 | XSS Protection | HttpOnly cookies, CSP |
-| CSRF Protection | SameSite=Lax cookies |
+| CSRF Protection | SameSite=Lax cookies + Origin/Referer check on every state-changing request |
 | Password Hashing | bcrypt |
 | Input Validation | Server-side with Pydantic |
-| Audit Trail | Audit logs for all actions |
-| Session Invalidation | Token version on password reset |
+| Audit Trail | Append-only audit log (logins, lockouts, approvals, employee changes, punches) |
+| Session Invalidation | Token version bumped on password reset/change, deactivation and "sign out everywhere" |
+| Network isolation | Backend port not published; only nginx is reachable |
+| Response headers | nosniff, frame DENY, `Cache-Control: no-store` on API responses |
 
 ---
 
@@ -350,8 +383,21 @@ POST   /api/leaves                  # Apply for leave
 POST   /api/leaves/{id}/approve     # Approve leave (HR)
 POST   /api/leaves/{id}/reject      # Reject leave (HR)
 
-GET    /api/dashboard                # Dashboard stats
+GET    /api/dashboard                # Org dashboard stats (HR)
+GET    /api/dashboard/me             # Personal dashboard stats
 GET    /api/notifications           # My notifications
+
+POST   /api/auth/logout-all         # Revoke every session for this account
+
+GET    /api/attendance/today        # Today's status + server time
+POST   /api/attendance/punch-in     # Punch in (server time)
+POST   /api/attendance/punch-out    # Punch out
+GET    /api/attendance/me           # My records (date range)
+GET    /api/attendance/me/stats     # My month stats
+GET    /api/attendance/             # All records (HR, filter by date/status)
+GET    /api/attendance/summary      # Today's headcount + 14-day trend (HR)
+
+GET    /api/audit-logs/             # Audit trail (HR, read-only)
 ```
 
 ---
@@ -437,7 +483,9 @@ npm run type-check
 - [x] Docker containerization
 - [x] Database migrations (Alembic)
 - [x] API versioning
-- [ ] Automated test suite (scaffolded, no tests written yet)
+- [x] Online attendance tracking (punch in / punch out)
+- [x] Audit log
+- [x] Backend integration test suite (`pytest backend/tests`)
 - [ ] CI/CD pipeline
 - [ ] HTTPS/SSL support
 - [ ] WebSocket real-time notifications

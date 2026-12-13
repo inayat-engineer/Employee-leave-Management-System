@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
+import { lazy, Suspense } from 'react';
+import { motion } from 'framer-motion';
+import { CalendarCheck2, Eye, EyeOff, Fingerprint, Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { StaticOrb } from '@/components/three/StaticOrb';
+
+const HeroScene = lazy(() => import('@/components/three/HeroScene'));
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -94,21 +100,72 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <Card className="w-full max-w-md border-border/80 bg-surface/95 shadow-glow backdrop-blur-xl">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/15 text-accent">
-            <ShieldCheck size={22} />
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-[0.28em] text-text-muted">LeaveOps</p>
-            <h1 className="text-xl font-semibold text-text">Sign in to continue</h1>
-          </div>
-        </div>
+    <div className="relative min-h-screen overflow-hidden">
+      <div className="aurora" aria-hidden />
+      <div className="grid-backdrop" aria-hidden />
 
-        <p className="mt-4 text-sm leading-6 text-text-muted">
-          Use your company email and password to access the employee portal.
-        </p>
+      <div className="relative z-10 grid min-h-screen lg:grid-cols-[1.15fr_1fr]">
+        {/* 3D hero */}
+        <section className="relative hidden flex-col justify-between overflow-hidden p-12 lg:flex">
+          <div className="flex items-center gap-3">
+            <BrandMark />
+            <span className="font-['Space_Grotesk'] text-xl font-bold tracking-tight">LeaveOps</span>
+          </div>
+
+          <div className="absolute inset-x-0 top-[6%] h-[62%]">
+            <Suspense fallback={<StaticOrb />}>
+              <HeroScene className="h-full w-full" />
+            </Suspense>
+          </div>
+
+          <motion.div
+            className="relative max-w-xl"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.15, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <p className="eyebrow">Workforce operations, reimagined</p>
+            <h1 className="mt-4 text-4xl font-bold leading-[1.08] tracking-tight xl:text-5xl">
+              <span className="text-gradient">Leave, attendance &amp; people ops</span> in one secure command center.
+            </h1>
+            <div className="mt-8 flex flex-wrap gap-3">
+              {[
+                { icon: Fingerprint, label: 'Punch in / out' },
+                { icon: CalendarCheck2, label: 'Smart leave engine' },
+                { icon: Lock, label: 'httpOnly sessions + lockout' },
+              ].map(({ icon: Icon, label }) => (
+                <span key={label} className="glass inline-flex items-center gap-2 rounded-full border border-border/60 px-4 py-2 text-sm text-text-muted">
+                  <Icon size={15} className="text-accent" />
+                  {label}
+                </span>
+              ))}
+            </div>
+          </motion.div>
+        </section>
+
+        {/* Form */}
+        <section className="flex items-center justify-center px-4 py-10 sm:px-8">
+          <motion.div
+            className="w-full max-w-md"
+            initial={{ opacity: 0, y: 30, rotateX: 8 }}
+            animate={{ opacity: 1, y: 0, rotateX: 0 }}
+            transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
+            style={{ transformPerspective: 1200 }}
+          >
+            <Card className="p-8 sm:p-10">
+              <div className="flex items-center gap-3 lg:hidden">
+                <BrandMark size={38} />
+                <span className="font-['Space_Grotesk'] text-lg font-bold">LeaveOps</span>
+              </div>
+              <div className="mt-6 lg:mt-0">
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
+                  <ShieldCheck size={13} /> Secure sign-in
+                </div>
+                <h2 className="mt-4 text-3xl font-bold tracking-tight text-text">Welcome back</h2>
+                <p className="mt-2 text-sm leading-6 text-text-muted">
+                  Sign in with your company email to access your workspace.
+                </p>
+              </div>
 
         <form className="mt-6 space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
           <div>
@@ -119,7 +176,7 @@ export function LoginPage() {
               id="email"
               type="email"
               autoComplete="email"
-              className="w-full rounded-xl border border-border bg-surface-soft px-4 py-3 text-sm text-text outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+              className="input-field"
               placeholder="you@company.com"
               {...register('email')}
             />
@@ -135,7 +192,7 @@ export function LoginPage() {
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                className="w-full rounded-xl border border-border bg-surface-soft px-4 py-3 pr-12 text-sm text-text outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="input-field pr-12"
                 placeholder="••••••••"
                 {...register('password')}
               />
@@ -166,7 +223,7 @@ export function LoginPage() {
           </div>
 
           {submitError ? (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-rose-300">
               {submitError}
             </div>
           ) : null}
@@ -176,7 +233,13 @@ export function LoginPage() {
             {isSubmitting ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>
-      </Card>
+            </Card>
+            <p className="mt-6 text-center text-xs text-text-muted">
+              Accounts are invite-only. Ask HR for an activation link.
+            </p>
+          </motion.div>
+        </section>
+      </div>
     </div>
   );
 }
