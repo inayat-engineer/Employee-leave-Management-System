@@ -42,7 +42,11 @@ def is_blocked(method: str, path: str) -> bool:
 
 class DemoGuardMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if is_blocked(request.method, request.url.path):
+        path = request.url.path
+        root = request.scope.get("root_path", "")
+        if root and path.startswith(root):
+            path = path[len(root):] or "/"
+        if is_blocked(request.method, path):
             return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={"detail": DEMO_BLOCKED_DETAIL})
         return await call_next(request)
 

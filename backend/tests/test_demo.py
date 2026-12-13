@@ -106,3 +106,23 @@ def test_vercel_entry_strips_api_prefix():
     client = TestClient(vercel_app.app)
     assert client.get("/api/health").json() == {"status": "ok"}
     assert client.get("/health").json() == {"status": "ok"}
+    # Redirects built by Starlette keep the public /api prefix.
+    r = client.get("/api/dashboard", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"].endswith("/api/dashboard/")
+
+
+def test_guard_sees_route_path_behind_api_prefix(monkeypatch):
+    app = FastAPI()
+    app.add_middleware(demo.DemoGuardMiddleware)
+
+    @app.put("/employees/{user_id}")
+    def update(user_id: int):
+        return {"ok": True}
+
+    async def entry(scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            scope = {**scope, "root_path": "/api"}
+        await app(scope, receive, send)
+
+    assert TestClient(entry).put("/api/employees/1", json={}).status_code == 403

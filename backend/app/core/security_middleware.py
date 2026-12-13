@@ -51,6 +51,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         path = request.url.path
+        root = request.scope.get("root_path", "")
+        if root and path.startswith(root):
+            path = path[len(root):]
         if not path.startswith(("/docs", "/redoc", "/openapi.json")):
             # API responses carry personal data; never let a shared cache or
             # the browser's back/forward cache keep them.
