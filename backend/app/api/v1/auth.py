@@ -2,13 +2,24 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.audit import record_audit
 from app.core.config import settings
+from app.core.deps import get_current_user
 from app.core.database import get_db
 from app.core.email import send_password_reset_email
 from app.core.limiter import limiter
-from app.core.security import generate_invite_token, get_password_hash, hash_token, verify_password, create_access_token
+from app.core.security import (
+    burn_password_check,
+    create_access_token,
+    generate_invite_token,
+    get_password_hash,
+    hash_token,
+    password_policy_error,
+    verify_password,
+)
 from app.models.models import User
 from app.schemas.user import AcceptInvite, ForgotPasswordRequest, InviteDetails, ResetPassword
 from app.schemas.tokens import AuthResponse
@@ -38,14 +49,46 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.email == form_data.username).first()
-    if not user or not user.hashed_password or not verify_password(form_data.password, user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
+    email = form_data.username.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    now = datetime.utcnow()
+    invalid = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
+
+    if user is None or not user.hashed_password:
+        burn_password_check(form_data.password)
+        record_audit(db, "login_failed", request=request, actor_email=email[:150], detail="unknown account")
+        raise invalid
+
+    if user.locked_until is not None and user.locked_until > now:
+        # Same generic 401 + a hint, without revealing whether the password
+        # was right. Still burn the hash so timing matches the other paths.
+        burn_password_check(form_data.password)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts. Try again in a few minutes or reset your password.",
+        )
+
+    if not verify_password(form_data.password, user.hashed_password):
+        user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+        if user.failed_login_attempts >= settings.MAX_FAILED_LOGINS:
+            user.locked_until = now + timedelta(minutes=settings.ACCOUNT_LOCK_MINUTES)
+            user.failed_login_attempts = 0
+            record_audit(db, "account_locked", actor=user, request=request, commit=False)
+        db.commit()
+        record_audit(db, "login_failed", actor=user, request=request)
+        raise invalid
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account has been deactivated. Contact HR for access.",
         )
+
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.last_login_at = now
+    db.commit()
+    record_audit(db, "login", actor=user, request=request)
 
     remember_me = "remember_me" in form_data.scopes
     if remember_me:
@@ -62,6 +105,25 @@ def login(
 def logout(response: Response):
     response.delete_cookie(key=COOKIE_NAME, path="/")
     return {"detail": "Successfully logged out."}
+
+
+@router.post("/logout-all", status_code=status.HTTP_200_OK)
+def logout_all_devices(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Revokes every session for this account (all browsers and devices) by
+    bumping token_version, which every issued JWT is checked against.
+    Use after signing in on a shared computer or losing a device.
+    """
+    current_user.token_version += 1
+    db.commit()
+    record_audit(db, "logout_all", actor=current_user, request=request)
+    response.delete_cookie(key=COOKIE_NAME, path="/")
+    return {"detail": "Signed out of all devices."}
 
 
 @router.get("/invite/{token}", response_model=InviteDetails)
@@ -92,8 +154,9 @@ def accept_invite(request: Request, payload: AcceptInvite, response: Response, d
     if user.hashed_password is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This invite has already been used.")
 
-    if len(payload.password) < 8:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 8 characters.")
+    policy_error = password_policy_error(payload.password)
+    if policy_error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=policy_error)
 
     user.hashed_password = get_password_hash(payload.password)
     user.is_active = True
@@ -101,6 +164,7 @@ def accept_invite(request: Request, payload: AcceptInvite, response: Response, d
     user.invite_token_expires_at = None
     db.commit()
     db.refresh(user)
+    record_audit(db, "invite_accepted", actor=user, request=request)
 
     access_token = create_access_token(subject=user.email, token_version=user.token_version)
     _set_auth_cookie(response, access_token, max_age_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60)
@@ -116,7 +180,7 @@ def forgot_password(
 ):
     generic_response = {"detail": "If that email is registered, a password reset link has been sent."}
 
-    user = db.query(User).filter(User.email == payload.email).first()
+    user = db.query(User).filter(func.lower(User.email) == payload.email.lower()).first()
 
     # Do the same CPU work (token generation + hashing) and the same shape
     # of DB round-trip regardless of whether the user exists, so response
@@ -162,8 +226,9 @@ def reset_password(request: Request, payload: ResetPassword, response: Response,
     if user.reset_token_expires_at is None or user.reset_token_expires_at < datetime.utcnow():
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="This reset link has expired. Request a new one.")
 
-    if len(payload.password) < 8:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 8 characters.")
+    policy_error = password_policy_error(payload.password)
+    if policy_error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=policy_error)
 
     user.hashed_password = get_password_hash(payload.password)
     user.reset_token = None
@@ -172,8 +237,12 @@ def reset_password(request: Request, payload: ResetPassword, response: Response,
     # whole point of a password reset (e.g. "I think someone else has my
     # session"), and stateless JWTs don't get this for free otherwise.
     user.token_version += 1
+    # A successful reset also clears any brute-force lock on the account.
+    user.failed_login_attempts = 0
+    user.locked_until = None
     db.commit()
     db.refresh(user)
+    record_audit(db, "password_reset", actor=user, request=request)
 
     access_token = create_access_token(subject=user.email, token_version=user.token_version)
     _set_auth_cookie(response, access_token, max_age_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60)

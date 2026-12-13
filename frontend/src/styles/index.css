@@ -2,16 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------- Design tokens ---------- */
 :root {
-  --color-page-bg: 9 11 16;
-  --color-surface: 15 18 25;
-  --color-surface-soft: 21 26 36;
-  --color-border: 42 51 67;
-  --color-text: 243 247 252;
-  --color-text-muted: 160 172 191;
-  --color-accent: 245 158 11;
-  --color-accent-muted: 45 212 191;
-  --gradient-strength: 0.16;
+  --color-page-bg: 5 6 14;
+  --color-surface: 13 15 30;
+  --color-surface-soft: 22 25 46;
+  --color-border: 46 52 86;
+  --color-text: 242 243 255;
+  --color-text-muted: 152 158 192;
+  --color-accent: 139 92 246;
+  --color-accent-muted: 34 211 238;
+  --color-gold: 245 190 80;
+  --gradient-strength: 0.22;
+  --glass-alpha: 0.62;
+  --grid-line: 255 255 255;
+  --grid-alpha: 0.035;
 }
 
 :root.dark {
@@ -19,15 +24,19 @@
 }
 
 :root:not(.dark) {
-  --color-page-bg: 250 248 245;
+  --color-page-bg: 245 245 252;
   --color-surface: 255 255 255;
-  --color-surface-soft: 247 243 238;
-  --color-border: 203 195 182;
-  --color-text: 28 25 23;
-  --color-text-muted: 87 83 78;
-  --color-accent: 217 119 6;
-  --color-accent-muted: 13 148 136;
-  --gradient-strength: 0.07;
+  --color-surface-soft: 240 239 250;
+  --color-border: 218 216 236;
+  --color-text: 19 17 40;
+  --color-text-muted: 92 92 124;
+  --color-accent: 124 58 237;
+  --color-accent-muted: 8 145 178;
+  --color-gold: 180 120 10;
+  --gradient-strength: 0.1;
+  --glass-alpha: 0.78;
+  --grid-line: 30 20 80;
+  --grid-alpha: 0.045;
   color-scheme: light;
 }
 
@@ -39,10 +48,7 @@ html {
 body {
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(circle at top left, rgb(var(--color-accent) / 0.09), transparent 30%),
-    radial-gradient(circle at bottom right, rgb(var(--color-accent-muted) / 0.08), transparent 32%),
-    rgb(var(--color-page-bg));
+  background: rgb(var(--color-page-bg));
   color: rgb(var(--color-text));
   font-family: 'Inter', ui-sans-serif, system-ui;
   -webkit-font-smoothing: antialiased;
@@ -51,7 +57,7 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: 'Space Grotesk', ui-sans-serif, system-ui;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 * {
@@ -64,5 +70,146 @@ a {
 }
 
 ::selection {
-  background: rgb(var(--color-accent) / 0.25);
+  background: rgb(var(--color-accent) / 0.3);
+}
+
+/* Thin, themed scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--color-border)) transparent;
+}
+
+/* ---------- Ambient background ---------- */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.aurora::before,
+.aurora::after {
+  content: '';
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: var(--gradient-strength);
+  animation: aurora-drift 26s ease-in-out infinite alternate;
+}
+
+.aurora::before {
+  top: -25vmax;
+  left: -15vmax;
+  background: radial-gradient(circle, rgb(var(--color-accent)), transparent 65%);
+}
+
+.aurora::after {
+  bottom: -30vmax;
+  right: -20vmax;
+  background: radial-gradient(circle, rgb(var(--color-accent-muted)), transparent 65%);
+  animation-delay: -13s;
+}
+
+.grid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(var(--grid-line) / var(--grid-alpha)) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--grid-line) / var(--grid-alpha)) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
+}
+
+@keyframes aurora-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(8vmax, 6vmax, 0) scale(1.15); }
+  100% { transform: translate3d(-4vmax, 10vmax, 0) scale(0.95); }
+}
+
+/* ---------- Components ---------- */
+@layer components {
+  .glass {
+    background: rgb(var(--color-surface) / var(--glass-alpha));
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+
+  .gradient-border {
+    position: relative;
+  }
+
+  .gradient-border::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      rgb(var(--color-accent) / 0.55),
+      rgb(var(--color-border) / 0.2) 40%,
+      rgb(var(--color-border) / 0.2) 60%,
+      rgb(var(--color-accent-muted) / 0.5)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .text-gradient {
+    background: linear-gradient(120deg, rgb(var(--color-text)) 10%, rgb(var(--color-accent)) 55%, rgb(var(--color-accent-muted)) 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.3em] text-text-muted;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-border bg-surface-soft/70 px-4 py-3 text-sm text-text outline-none transition placeholder:text-text-muted/60 focus:border-accent focus:ring-4 focus:ring-accent/15;
+  }
+
+  /* Tilt cards: transform is driven by --rx / --ry from useTilt(). */
+  .tilt {
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+    transform-style: preserve-3d;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
+    will-change: transform;
+  }
+
+  .tilt-shine {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      420px circle at var(--mx, 50%) var(--my, 50%),
+      rgb(var(--color-accent) / 0.14),
+      transparent 45%
+    );
+    opacity: var(--shine, 0);
+    transition: opacity 0.3s ease;
+  }
+
+  .lift {
+    transform: translateZ(40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora::before,
+  .aurora::after {
+    animation: none;
+  }
+  .tilt {
+    transform: none !important;
+  }
 }

@@ -5,7 +5,7 @@ set -e
 echo "🔍 Running health checks..."
 
 # Check backend
-if curl -sf http://localhost:8000/health > /dev/null 2>&1; then
+if curl -sf http://localhost/api/health > /dev/null 2>&1; then
     echo "✅ Backend health check passed"
 else
     echo "❌ Backend health check failed"

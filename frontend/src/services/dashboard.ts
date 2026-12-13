@@ -1,13 +1,36 @@
 import { api } from './api';
 
+export type LabelValue = { label: string; value: number };
+
 export type DashboardStats = {
   total_employees: number;
   leaves_pending: number;
   leaves_approved: number;
   leaves_rejected: number;
+  active_employees: number;
+  present_today: number;
+  on_leave_today: number;
+  monthly: LabelValue[];
+  by_type: LabelValue[];
+  by_department: LabelValue[];
 };
 
-export type LeaveType = 'casual' | 'sick' | 'annual';
+export type MyDashboardStats = {
+  leaves_pending: number;
+  leaves_approved: number;
+  leaves_rejected: number;
+  days_taken_this_year: number;
+  monthly: LabelValue[];
+  by_type: LabelValue[];
+};
+
+export async function fetchMyDashboardStats() {
+  const response = await api.get<MyDashboardStats>('/dashboard/me');
+  return response.data;
+}
+
+export type { LeaveType } from './leaves';
+import type { LeaveType } from './leaves';
 
 export type LeaveRecord = {
   id: number;
@@ -18,6 +41,8 @@ export type LeaveRecord = {
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
   approver_id: number | null;
+  days?: number | null;
+  employee_name?: string | null;
   created_at: string;
 };
 

@@ -165,7 +165,7 @@ export function AppNavbar({ onMenuClick }: AppNavbarProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/70 bg-surface/85 backdrop-blur-xl">
+    <header className="glass sticky top-0 z-30 border-b border-border/50">
       <div className="flex items-center gap-3 px-4 py-4 sm:px-6 lg:px-8">
         <Button type="button" variant="ghost" className="lg:hidden" onClick={onMenuClick} aria-label="Open navigation menu">
           <Menu size={18} />

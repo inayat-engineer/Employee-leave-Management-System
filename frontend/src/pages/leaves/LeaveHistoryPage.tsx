@@ -223,6 +223,10 @@ export function LeaveHistoryPage() {
                           {LEAVE_TYPE_LABELS[leave.leave_type]}
                         </span>
                         <p className="truncate text-sm text-text-muted">{leave.reason}</p>
+                        {leave.days ? <p className="text-xs text-text-muted">{leave.days} working day{leave.days === 1 ? '' : 's'}</p> : null}
+                        {leave.decision_note ? (
+                          <p className="mt-1 text-xs text-accent">HR note: {leave.decision_note}</p>
+                        ) : null}
                       </td>
                       <td className="px-4 py-4">
                         <StatusBadge status={leave.status} />

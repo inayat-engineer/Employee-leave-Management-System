@@ -1,26 +1,46 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, FilePlus2, ClipboardList, History, UserCircle2, Settings, LogOut, CalendarHeart } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import {
+  CalendarHeart,
+  ClipboardList,
+  FilePlus2,
+  Fingerprint,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Radar,
+  Settings,
+  ShieldCheck,
+  UserCircle2,
+  Users,
+} from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import { BrandMark } from '@/components/ui/BrandMark';
 
 type NavItem = {
   label: string;
   path: string;
   icon: typeof LayoutDashboard;
   roles: Array<'hr' | 'employee'>;
+  section: 'main' | 'people' | 'account';
 };
 
 const navigationItems: NavItem[] = [
-  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['hr', 'employee'] },
-  { label: 'Employees', path: '/employees', icon: Users, roles: ['hr'] },
-  { label: 'Apply Leave', path: '/apply-leave', icon: FilePlus2, roles: ['hr', 'employee'] },
-  { label: 'Leave Requests', path: '/leave-requests', icon: ClipboardList, roles: ['hr'] },
-  { label: 'Leave History', path: '/leave-history', icon: History, roles: ['hr', 'employee'] },
-  { label: 'Holidays', path: '/holidays', icon: CalendarHeart, roles: ['hr', 'employee'] },
-  { label: 'Profile', path: '/profile', icon: UserCircle2, roles: ['hr', 'employee'] },
-  { label: 'Settings', path: '/settings', icon: Settings, roles: ['hr', 'employee'] },
+  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['hr', 'employee'], section: 'main' },
+  { label: 'Attendance', path: '/attendance', icon: Fingerprint, roles: ['hr', 'employee'], section: 'main' },
+  { label: 'Apply Leave', path: '/apply-leave', icon: FilePlus2, roles: ['hr', 'employee'], section: 'main' },
+  { label: 'Leave History', path: '/leave-history', icon: History, roles: ['hr', 'employee'], section: 'main' },
+  { label: 'Holidays', path: '/holidays', icon: CalendarHeart, roles: ['hr', 'employee'], section: 'main' },
+  { label: 'Employees', path: '/employees', icon: Users, roles: ['hr'], section: 'people' },
+  { label: 'Leave Requests', path: '/leave-requests', icon: ClipboardList, roles: ['hr'], section: 'people' },
+  { label: 'Team Attendance', path: '/team-attendance', icon: Radar, roles: ['hr'], section: 'people' },
+  { label: 'Audit Log', path: '/audit-log', icon: ShieldCheck, roles: ['hr'], section: 'people' },
+  { label: 'Profile', path: '/profile', icon: UserCircle2, roles: ['hr', 'employee'], section: 'account' },
+  { label: 'Settings', path: '/settings', icon: Settings, roles: ['hr', 'employee'], section: 'account' },
 ];
+
+const SECTION_LABELS = { main: 'Workspace', people: 'HR Console', account: 'Account' } as const;
 
 type AppSidebarProps = {
   mobile?: boolean;
@@ -32,68 +52,94 @@ export function AppSidebar({ mobile = false, onNavigate }: AppSidebarProps) {
   const location = useLocation();
   const role = user?.is_superuser ? 'hr' : 'employee';
   const visibleItems = navigationItems.filter((item) => item.roles.includes(role));
+  const sections = (['main', 'people', 'account'] as const).filter((s) => visibleItems.some((i) => i.section === s));
+  const initials = (user?.full_name ?? 'U')
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
   return (
     <aside
       className={cn(
-        'flex h-full flex-col border-border bg-surface/95 backdrop-blur-xl',
-        mobile ? 'w-full border-r-0 px-5 py-6' : 'border-r px-5 py-6',
+        'glass flex h-full flex-col overflow-y-auto border-border/50 px-4 py-6',
+        mobile ? 'w-full' : 'border-r',
       )}
     >
-      <div className="flex items-center gap-3 px-1 pb-8">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/15 text-accent shadow-glow">
-          <LayoutDashboard size={22} />
-        </div>
+      <div className="flex items-center gap-3 px-2 pb-8">
+        <BrandMark />
         <div>
-          <p className="text-xs uppercase tracking-[0.28em] text-text-muted">LeaveOps</p>
-          <p className="text-base font-semibold text-text">
-            {role === 'hr' ? 'HR Command Center' : 'My Leave Portal'}
+          <p className="font-['Space_Grotesk'] text-lg font-bold tracking-tight text-text">LeaveOps</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-text-muted">
+            {role === 'hr' ? 'HR Command Center' : 'Employee Portal'}
           </p>
         </div>
       </div>
 
-      <nav className="space-y-1">
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = location.pathname === item.path;
-
-          return (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={onNavigate}
-              className={cn(
-                'flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-all duration-200',
-                active
-                  ? 'bg-accent/15 text-accent shadow-[0_0_0_1px_rgb(var(--color-accent)/0.16)]'
-                  : 'text-text-muted hover:bg-surface-soft hover:text-text',
-              )}
-            >
-              <Icon size={18} />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
+      <nav className="space-y-6">
+        {sections.map((section) => (
+          <div key={section}>
+            <p className="eyebrow px-3 pb-2">{SECTION_LABELS[section]}</p>
+            <div className="space-y-1">
+              {visibleItems
+                .filter((item) => item.section === section)
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = location.pathname === item.path;
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      onClick={onNavigate}
+                      className={cn(
+                        'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200',
+                        active ? 'text-text' : 'text-text-muted hover:text-text',
+                      )}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId={mobile ? 'nav-active-mobile' : 'nav-active'}
+                          className="absolute inset-0 rounded-xl border border-accent/30 bg-gradient-to-r from-accent/20 to-accent-muted/5 shadow-glow"
+                          transition={{ type: 'spring', stiffness: 400, damping: 34 }}
+                        />
+                      ) : null}
+                      <Icon
+                        size={18}
+                        className={cn('relative transition-transform group-hover:scale-110', active ? 'text-accent' : '')}
+                      />
+                      <span className="relative">{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      <div className="mt-auto space-y-4 pt-6">
-        <div className="rounded-2xl border border-border bg-surface-soft/70 p-4">
-          <p className="text-xs uppercase tracking-[0.22em] text-text-muted">Signed in as</p>
-          <p className="mt-2 text-sm font-medium text-text">{user?.full_name ?? 'Employee'}</p>
-          <p className="text-xs text-text-muted">{user?.email ?? 'user@company.com'}</p>
+      <div className="mt-auto pt-6">
+        <div className="gradient-border relative flex items-center gap-3 rounded-2xl bg-surface-soft/60 p-3">
+          {user?.profile_picture_url ? (
+            <img src={user.profile_picture_url} alt="" className="h-10 w-10 rounded-xl object-cover" referrerPolicy="no-referrer" />
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-gradient text-sm font-bold text-white">
+              {initials}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-text">{user?.full_name ?? 'Employee'}</p>
+            <p className="truncate text-xs text-text-muted">{user?.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="rounded-lg p-2 text-text-muted transition hover:bg-rose-500/10 hover:text-rose-400"
+            aria-label="Log out"
+            title="Log out"
+          >
+            <LogOut size={17} />
+          </button>
         </div>
-
-        <Button
-          type="button"
-          variant="secondary"
-          className="w-full justify-start gap-3"
-          onClick={async () => {
-            await logout();
-          }}
-        >
-          <LogOut size={18} />
-          Logout
-        </Button>
       </div>
     </aside>
   );

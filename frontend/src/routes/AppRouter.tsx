@@ -17,6 +17,9 @@ import { ProfilePage } from '@/pages/profile/ProfilePage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { HolidaysPage } from '@/pages/holidays/HolidaysPage';
 import { ProtectedRoute } from './ProtectedRoute';
+import { AttendancePage } from '@/pages/attendance/AttendancePage';
+import { TeamAttendancePage } from '@/pages/attendance/TeamAttendancePage';
+import { AuditLogPage } from '@/pages/audit/AuditLogPage';
 
 export function AppRouter() {
   return (
@@ -41,6 +44,23 @@ export function AppRouter() {
             element={
               <ProtectedRoute requireHr>
                 <EmployeesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="attendance" element={<AttendancePage />} />
+          <Route
+            path="team-attendance"
+            element={
+              <ProtectedRoute requireHr>
+                <TeamAttendancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="audit-log"
+            element={
+              <ProtectedRoute requireHr>
+                <AuditLogPage />
               </ProtectedRoute>
             }
           />
