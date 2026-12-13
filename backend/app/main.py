@@ -13,6 +13,7 @@ from app.api.v1.leaves import router as leaves_router
 from app.api.v1.notifications import router as notifications_router
 from app.core.bootstrap import bootstrap_superuser
 from app.core.config import settings
+from app.core.demo import DemoGuardMiddleware, router as demo_router
 from app.core.limiter import limiter
 from app.core.security_middleware import SecurityMiddleware
 
@@ -29,6 +30,8 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(SecurityMiddleware)
+if settings.DEMO_MODE:
+    app.add_middleware(DemoGuardMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,6 +53,8 @@ app.include_router(dashboard_router)
 app.include_router(notifications_router)
 app.include_router(attendance_router)
 app.include_router(audit_router)
+if settings.DEMO_MODE:
+    app.include_router(demo_router)
 
 
 @app.get("/health", tags=["Health"])
